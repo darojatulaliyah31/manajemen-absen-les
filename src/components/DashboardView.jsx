@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CalendarCheck,
   AlertTriangle,
@@ -8,6 +8,8 @@ import {
   ClipboardList,
   ArrowRight,
   Clock,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   formatRupiah,
@@ -15,7 +17,7 @@ import {
   getTodayDateStr,
   getCurrentMonthKey,
   getMonthLabel,
-  getWeekDates,
+  getWeekDatesOffset,
   getIndonesianDayName,
   getScheduleLifecycle,
 } from '../utils/formatters';
@@ -29,7 +31,6 @@ export default function DashboardView({
 }) {
   const todayStr = getTodayDateStr();
   const currentMonthKey = getCurrentMonthKey();
-  const weekDates = getWeekDates(todayStr);
 
   const lbbMap = Object.fromEntries(data.lbbs.map((l) => [l.id, l]));
   const studentMap = Object.fromEntries(data.students.map((s) => [s.id, s]));
@@ -386,98 +387,203 @@ export default function DashboardView({
         )}
       </div>
 
-      {/* Jadwal Les Minggu Ini */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-bold text-slate-900">Jadwal Les Minggu Ini (Senin – Minggu)</h3>
-            <p className="text-xs text-slate-500">
-              {formatDateIndo(weekDates[0])} s/d {formatDateIndo(weekDates[6])}
-            </p>
-          </div>
-          <button
-            onClick={() => onNavigate('schedules')}
-            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
-          >
-            Lihat Semua Jadwal →
-          </button>
+      {/* Jadwal Les 3 Minggu (Lalu, Ini, Depan) */}
+      <WeeklySchedulePanel
+        data={data}
+        todayStr={todayStr}
+        studentMap={studentMap}
+        onNavigate={onNavigate}
+        onOpenAttendanceModal={onOpenAttendanceModal}
+      />
+    </div>
+  );
+}
+
+/* ─── Sub-komponen: Rekap Jadwal 3 Minggu ─── */
+const WEEK_TABS = [
+  { offset: -1, label: 'Minggu Lalu', shortLabel: 'Lalu' },
+  { offset: 0, label: 'Minggu Ini', shortLabel: 'Ini' },
+  { offset: 1, label: 'Minggu Depan', shortLabel: 'Depan' },
+];
+
+function WeeklySchedulePanel({ data, todayStr, studentMap, onNavigate, onOpenAttendanceModal }) {
+  const [activeOffset, setActiveOffset] = useState(0);
+  const weekDates = getWeekDatesOffset(activeOffset, todayStr);
+
+  const weekScheduleCount = data.schedules.filter((s) =>
+    weekDates.includes(s.date)
+  ).length;
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      {/* Header dengan navigasi minggu */}
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="text-base font-bold text-slate-900">
+            Rekap Jadwal Mingguan
+          </h3>
+          <p className="text-xs text-slate-500">
+            {formatDateIndo(weekDates[0])} s/d {formatDateIndo(weekDates[6])} • {weekScheduleCount} sesi
+          </p>
         </div>
+        <button
+          onClick={() => onNavigate('schedules')}
+          className="self-start text-xs font-semibold text-indigo-600 hover:text-indigo-700 sm:self-auto"
+        >
+          Lihat Semua Jadwal →
+        </button>
+      </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
-          {weekDates.map((dateStr) => {
-            const isToday = dateStr === todayStr;
-            const daySchedules = data.schedules
-              .filter((s) => s.date === dateStr)
-              .sort((a, b) => a.time.localeCompare(b.time));
+      {/* Tab navigasi 3 minggu + tombol panah */}
+      <div className="mb-4 flex items-center gap-2">
+        <button
+          onClick={() => setActiveOffset((v) => v - 1)}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+          title="Minggu sebelumnya"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
 
+        <div className="flex flex-1 rounded-xl bg-slate-100 p-1">
+          {WEEK_TABS.map((tab) => {
+            const tabOffset = tab.offset;
+            const isActive = activeOffset === tabOffset;
+            // Hitung jumlah jadwal per tab
+            const tabDates = getWeekDatesOffset(tabOffset, todayStr);
+            const tabCount = data.schedules.filter((s) =>
+              tabDates.includes(s.date)
+            ).length;
             return (
-              <div
-                key={dateStr}
-                className={`flex flex-col rounded-xl border p-3 ${
-                  isToday
-                    ? 'border-indigo-400 bg-indigo-50/40 ring-1 ring-indigo-200'
-                    : 'border-slate-200 bg-slate-50/40'
+              <button
+                key={tab.offset}
+                onClick={() => setActiveOffset(tabOffset)}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition ${
+                  isActive
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                <div className="mb-2 flex items-center justify-between border-b border-slate-200/80 pb-2">
-                  <div>
-                    <p className={`text-xs font-bold ${isToday ? 'text-indigo-700' : 'text-slate-700'}`}>
-                      {getIndonesianDayName(dateStr)}
-                    </p>
-                    <p className="text-[11px] text-slate-500">{formatDateIndo(dateStr)}</p>
-                  </div>
-                  {isToday && (
-                    <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                      Hari Ini
-                    </span>
-                  )}
-                </div>
-
-                {daySchedules.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-slate-400">Kosong</p>
-                ) : (
-                  <div className="space-y-2">
-                    {daySchedules.map((sch) => {
-                      const stu = studentMap[sch.studentId];
-                      const life = getScheduleLifecycle(sch);
-                      return (
-                        <button
-                          key={sch.id}
-                          onClick={() => onOpenAttendanceModal(sch)}
-                          className={`w-full rounded-lg border p-2 text-left transition hover:shadow-xs ${
-                            life.code === 'sudah_absen'
-                              ? 'border-emerald-200 bg-white'
-                              : life.code === 'belum_absen'
-                              ? 'border-rose-300 bg-rose-50/70'
-                              : 'border-slate-200 bg-white'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-[11px] font-bold text-indigo-700">
-                            <span>{sch.time}</span>
-                            <span
-                              className={`h-2 w-2 rounded-full ${
-                                life.code === 'sudah_absen'
-                                  ? 'bg-emerald-500'
-                                  : life.code === 'belum_absen'
-                                  ? 'bg-rose-500'
-                                  : 'bg-sky-500'
-                              }`}
-                              title={life.label}
-                            />
-                          </div>
-                          <p className="mt-0.5 truncate text-xs font-semibold text-slate-900">
-                            {stu?.name || '-'}
-                          </p>
-                          <p className="truncate text-[11px] text-slate-500">{sch.subjectName}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                {tabCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      isActive
+                        ? 'bg-indigo-100 text-indigo-700'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {tabCount}
+                  </span>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>
+
+        <button
+          onClick={() => setActiveOffset((v) => v + 1)}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+          title="Minggu berikutnya"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+
+        {activeOffset !== 0 && (
+          <button
+            onClick={() => setActiveOffset(0)}
+            className="shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100"
+          >
+            Hari Ini
+          </button>
+        )}
+      </div>
+
+      {/* Grid 7 hari */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
+        {weekDates.map((dateStr) => {
+          const isToday = dateStr === todayStr;
+          const daySchedules = data.schedules
+            .filter((s) => s.date === dateStr)
+            .sort((a, b) => a.time.localeCompare(b.time));
+
+          return (
+            <div
+              key={dateStr}
+              className={`flex flex-col rounded-xl border p-3 ${
+                isToday
+                  ? 'border-indigo-400 bg-indigo-50/40 ring-1 ring-indigo-200'
+                  : 'border-slate-200 bg-slate-50/40'
+              }`}
+            >
+              <div className="mb-2 flex items-center justify-between border-b border-slate-200/80 pb-2">
+                <div>
+                  <p
+                    className={`text-xs font-bold ${
+                      isToday ? 'text-indigo-700' : 'text-slate-700'
+                    }`}
+                  >
+                    {getIndonesianDayName(dateStr)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {formatDateIndo(dateStr)}
+                  </p>
+                </div>
+                {isToday && (
+                  <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                    Hari Ini
+                  </span>
+                )}
+              </div>
+
+              {daySchedules.length === 0 ? (
+                <p className="py-4 text-center text-xs text-slate-400">
+                  Kosong
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {daySchedules.map((sch) => {
+                    const stu = studentMap[sch.studentId];
+                    const life = getScheduleLifecycle(sch);
+                    return (
+                      <button
+                        key={sch.id}
+                        onClick={() => onOpenAttendanceModal(sch)}
+                        className={`w-full rounded-lg border p-2 text-left transition hover:shadow-xs ${
+                          life.code === 'sudah_absen'
+                            ? 'border-emerald-200 bg-white'
+                            : life.code === 'belum_absen'
+                            ? 'border-rose-300 bg-rose-50/70'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-[11px] font-bold text-indigo-700">
+                          <span>{sch.time}</span>
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              life.code === 'sudah_absen'
+                                ? 'bg-emerald-500'
+                                : life.code === 'belum_absen'
+                                ? 'bg-rose-500'
+                                : 'bg-sky-500'
+                            }`}
+                            title={life.label}
+                          />
+                        </div>
+                        <p className="mt-0.5 truncate text-xs font-semibold text-slate-900">
+                          {stu?.name || '-'}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {sch.subjectName}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

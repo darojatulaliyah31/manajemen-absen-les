@@ -130,6 +130,17 @@ export function getWeekDates(referenceDateStr = getTodayDateStr()) {
   return dates;
 }
 
+/**
+ * Returns week dates offset by n weeks from the reference date.
+ * offset = -1 → previous week, 0 → current week, +1 → next week
+ */
+export function getWeekDatesOffset(offset = 0, referenceDateStr = getTodayDateStr()) {
+  const ref = parseLocalDate(referenceDateStr);
+  const shifted = new Date(ref);
+  shifted.setDate(ref.getDate() + offset * 7);
+  return getWeekDates(toDateStr(shifted));
+}
+
 export function isSchedulePast(dateStr, timeStr = '00:00', now = new Date()) {
   if (!dateStr) return false;
   const [y, m, d] = dateStr.split('-').map(Number);
